@@ -1328,8 +1328,8 @@ document.addEventListener('touchstart', _bildirimIzniIste);
 function canliUyariGoster(tur, baslik, detay) {
   _bildirimIzniIste();
   try {
-    const au = document.getElementById("gc-zil-sesi") || new Audio("/bildirim.wav?v=" + Date.now());
-    au.src = "/bildirim.wav?v=" + Date.now();
+    const au = document.getElementById("gc-zil-sesi") || new Audio("bildirim.wav?v=" + Date.now());
+    au.src = "bildirim.wav?v=" + Date.now();
     au.volume = 1.0;
     au.play().catch(()=>{});
   } catch (e) {}
@@ -1339,8 +1339,8 @@ function canliUyariGoster(tur, baslik, detay) {
     }
   } catch (e) {}
   try {
-    if (_SW_REG && _SW_REG.showNotification && Notification.permission === 'granted') { _SW_REG.showNotification(baslik, { body: detay, icon: '/icon_192.png', vibrate: Array.of(350, 120, 350) }); } else if (navigator.setAppBadge) { navigator.setAppBadge(1).catch(()=>{}); }
-    if (_SW_REG && _SW_REG.showNotification && Notification.permission === 'granted') { _SW_REG.showNotification(baslik, { body: detay, icon: '/icon_192.png', vibrate: Array.of(350, 120, 350) }); } else if ('Notification' in window && Notification.permission === 'granted') {
+    if (_SW_REG && _SW_REG.showNotification && Notification.permission === 'granted') { _SW_REG.showNotification(baslik, { body: detay, icon: 'logo.png', vibrate: Array.of(350, 120, 350) }); } else if (navigator.setAppBadge) { navigator.setAppBadge(1).catch(()=>{}); }
+    if (_SW_REG && _SW_REG.showNotification && Notification.permission === 'granted') { _SW_REG.showNotification(baslik, { body: detay, icon: 'logo.png', vibrate: Array.of(350, 120, 350) }); } else if ('Notification' in window && Notification.permission === 'granted') {
       const n = new Notification(baslik, {
         body: detay,
         silent: false,
@@ -1404,7 +1404,7 @@ async function bildirimVeSesAc() {
       if (_SW_REG && _SW_REG.showNotification) {
         _SW_REG.showNotification('Global Compass Bildirimleri Aktif!', {
           body: 'Yeni iş emri ve mesajlarda telefonunuz sesli uyarı verecektir.',
-          icon: '/icon_192.png'
+          icon: 'logo.png'
         });
       }
       if (_SW_REG && _SW_REG.active && typeof AKTIF_SOFOR !== 'undefined' && AKTIF_SOFOR) {
@@ -1500,5 +1500,5 @@ setInterval(function(){ if (AKTIF_SOFOR) verileriYukle(); }, 5000);
   </div>
 </div>
 
-<audio id="gc-zil-sesi" src="/bildirim.wav" preload="auto"></audio>
+<audio id="gc-zil-sesi" src="bildirim.wav" preload="auto"></audio>
 </body></html>
