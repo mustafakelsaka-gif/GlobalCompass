@@ -1,1 +1,16 @@
-{"name":"Global Compass","short_name":"GlobalCompass","start_url":"/","display":"standalone","background_color":"#ffffff","theme_color":"#1e3a8a","icons":[{"src":"/logo.png","sizes":"512x512","type":"image/png"}]}
+{
+  "name": "Global Compass",
+  "short_name": "GlobalCompass",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1e3a8a",
+  "icons": [
+    {
+      "src": "logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
