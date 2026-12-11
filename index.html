@@ -233,6 +233,12 @@
   }, 1000);
 </script>
 
+<style id="gc-kirmizi-tema">
+  #main-header, .header, .top-bar, header, .app-header { background: linear-gradient(135deg, #991B1B 0%, #B91C1C 100%) !important; color: #FFFFFF !important; }
+  .bottom-nav, .nav-bar, nav { background: #991B1B !important; border-top: 1px solid #7F1D1D !important; }
+  .bottom-nav .nav-btn, .nav-bar .nav-btn { color: rgba(255,255,255,0.82) !important; }
+  .bottom-nav .nav-btn.active, .nav-bar .nav-btn.active { color: #FFFFFF !important; background: rgba(0,0,0,0.22) !important; border-radius: 10px; }
+</style>
 </head>
 <body>
 <!-- 1. G?R?? EKRANI -->
@@ -317,8 +323,7 @@
       <div class="card" style="margin-top:12px">
         <div style="font-weight:700; color:#991B1B; margin-bottom:8px">🚛 Araç & Römork Bilgilerim</div>
         <div id="cekici-bilgi-listesi" style="margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid #E2E8F0"></div>
-        <div id="romork-bilgi-listesi"></div>
-      <div id="dijital-belge-linkler" style="margin-top:8px"></div>
+        <div id="arac-dijital-belge-linkler" style="margin-bottom:8px"></div><div id="romork-bilgi-listesi"></div>
 
       <!-- AÇILIR GÜNCELLEME FORMU (OPERASYON ONAYLI) -->
       <div id="profil-guncelle-kutu" style="display:none; margin-top:12px; padding-top:12px; border-top:2px dashed #E2E8F0">
@@ -584,9 +589,9 @@ async function sifreKaydet() {
     const harf = document.getElementById('k-foto-harf');
     if (!img || !harf || !soforObj) return;
     harf.innerText = (soforObj.ad_soyad || 'K').trim()[0].toUpperCase();
-    if (soforObj.profil_foto) {
-      const yeniSrc = '/api/profil_foto?sofor=' + encodeURIComponent(soforObj.ad_soyad) + '&v=' + encodeURIComponent(soforObj.profil_foto);
-      if (img.dataset.v !== yeniSrc) { img.dataset.v = yeniSrc; img.src = yeniSrc + '&t=' + Date.now(); }
+    if (window._SON_PROFIL_B64 || soforObj.profil_foto_b64 || soforObj.profil_foto) {
+      const yeniSrc = window._SON_PROFIL_B64 || ''; if (!yeniSrc) { img.style.display='none'; harf.style.display='block'; return; }
+      if (img.dataset.v !== yeniSrc) { img.dataset.v = yeniSrc; img.src = yeniSrc; }
       img.style.display = 'block';
       harf.style.display = 'none';
     } else {
@@ -679,7 +684,7 @@ function altSayfaAc(id, baslik) {
   try {
     const res = await fetch('/api/veri?sofor=' + encodeURIComponent(AKTIF_SOFOR.ad_soyad) + '&t=' + Date.now(), {cache: 'no-store'});
     const d = await res.json();
-    const s = d.sofor || {}, a = d.arac || {}, sf = d.sefer || {};
+    const s = d.sofor || {}, a = d.arac || {}, rawSf = d.sefer || {}; const sf = (rawSf && rawSf.id && !/TAMAMLANDI|KAPATILDI|KAPANDI|TESLİM|TESLIM|İPTAL|IPTAL/i.test(String(rawSf.durum || ''))) ? rawSf : {};
     if (_SW_REG && _SW_REG.active && AKTIF_SOFOR) { _SW_REG.active.postMessage({ sofor: AKTIF_SOFOR.ad_soyad }); }
     if (_SW_REG && _SW_REG.active && AKTIF_SOFOR) { _SW_REG.active.postMessage({ sofor: AKTIF_SOFOR.ad_soyad }); }
     const _sfKey = 'gn_son_sefer_' + (AKTIF_SOFOR.id || AKTIF_SOFOR.ad_soyad);
@@ -712,47 +717,68 @@ function altSayfaAc(id, baslik) {
     }
     window.AKTIF_SEFER_ID = sf.id || null;
 
+    const dList = Array.isArray(d.dijital_dosyalar) ? d.dijital_dosyalar : (Array.isArray(d.belgeler) ? d.belgeler : []);
+    function belgeBtnHtml(kat, anahtarKelime) {
+      const b = dList.find(x => String(x.kategori || '').indexOf(kat) !== -1 && String(x.ad || '').toLowerCase().indexOf(anahtarKelime.toLowerCase()) !== -1);
+      if (!b) return '';
+      return ` <button type="button" onclick="dijitalBelgeAc('${b.id}', '${String(b.ad).replace(/'/g, "")}')" title="Belgeyi Goruntule" style="background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE; border-radius:6px; padding:2px 7px; font-size:11px; font-weight:700; cursor:pointer; margin-left:6px; vertical-align:middle">&#128065; Belge</button>`;
+    }
+
     const bl = document.getElementById('belge-listesi');
     if (bl) {
       bl.innerHTML = `
         <div class="evrak-line"><span>Telefon No</span><b>${s.telefon || '-'}</b></div>
-        <div class="evrak-line"><span>Ehliyet Bitiş</span><b>${tarihUyariFmt(s.ehliyet_bitis)}</b></div>
-        <div class="evrak-line"><span>SRC Belgesi</span><b>${tarihUyariFmt(s.src_bitis)}</b></div>
-        <div class="evrak-line"><span>Psikoteknik</span><b>${tarihUyariFmt(s.psiko_bitis)}</b></div>
-        <div class="evrak-line"><span>Sürücü Kartı (Takograf)</span><b>${tarihUyariFmt(s.takograf_bitis)}</b></div>
-        <div class="evrak-line"><span>Pasaport (${s.pasaport_no || '-'})</span><b>${tarihUyariFmt(s.pasaport_bitis)}</b></div>
-        <div class="evrak-line"><span>Vize (${s.vize_ulke || '-'})</span><b>${tarihUyariFmt(s.vize_bitis)}</b></div>`;
+        <div class="evrak-line"><span>Ehliyet Biti&scedil;</span><b>${tarihUyariFmt(s.ehliyet_bitis)}${belgeBtnHtml('of', 'ehliyet')}</b></div>
+        <div class="evrak-line"><span>SRC Belgesi</span><b>${tarihUyariFmt(s.src_bitis)}${belgeBtnHtml('of', 'src')}</b></div>
+        <div class="evrak-line"><span>Psikoteknik</span><b>${tarihUyariFmt(s.psiko_bitis)}${belgeBtnHtml('of', 'psikoteknik')}</b></div>
+        <div class="evrak-line"><span>S&uuml;r&uuml;c&uuml; Kart&imath; (Takograf)</span><b>${tarihUyariFmt(s.takograf_bitis)}${belgeBtnHtml('of', 'takograf')}</b></div>
+        <div class="evrak-line"><span>Pasaport (${s.pasaport_no || '-'})</span><b>${tarihUyariFmt(s.pasaport_bitis)}${belgeBtnHtml('of', 'pasaport')}</b></div>
+        <div class="evrak-line"><span>Vize (${s.vize_ulke || '-'})</span><b>${tarihUyariFmt(s.vize_bitis)}${belgeBtnHtml('of', 'vize')}</b></div>`;
     }
 
     const rmk = d.romork || {};
     const cbl = document.getElementById('cekici-bilgi-listesi');
     if (cbl) {
       cbl.innerHTML = `
-        <div style="font-weight:700; color:#0F172A; margin-bottom:4px">🚛 Çekici: ${a.plaka || s.atanan_plaka || 'Atanmadı'} <small style="color:#64748B">(${a.marka_model || '-'})</small></div>
-        <div class="evrak-line"><span>Trafik Sigortası</span><b>${tarihUyariFmt(a.sigorta_bitis)}</b></div>
-        <div class="evrak-line"><span>Kasko Bitiş</span><b>${tarihUyariFmt(a.kasko_bitis)}</b></div>
-        <div class="evrak-line"><span>Araç Muayene</span><b>${tarihUyariFmt(a.muayene_bitis)}</b></div>
-        <div class="evrak-line"><span>Yeşil Kart</span><b>${tarihUyariFmt(a.yesilkart_bitis)}</b></div>
-        <div class="evrak-line"><span>Yetki / L2 Belgesi</span><b>${tarihUyariFmt(a.yetki_belge_bitis)}</b></div>`;
+        <div style="font-weight:700; color:#0F172A; margin-bottom:4px">&#128667; &Ccedil;ekici: ${a.plaka || s.atanan_plaka || 'Atanmad&imath;'} <small style="color:#64748B">(${a.marka_model || '-'})</small></div>
+        <div class="evrak-line"><span>Trafik Sigortas&imath;</span><b>${tarihUyariFmt(a.sigorta_bitis)}${belgeBtnHtml('ekici', 'sigorta')}</b></div>
+        <div class="evrak-line"><span>Kasko Biti&scedil;</span><b>${tarihUyariFmt(a.kasko_bitis)}${belgeBtnHtml('ekici', 'kasko')}</b></div>
+        <div class="evrak-line"><span>Ara&ccedil; Muayene</span><b>${tarihUyariFmt(a.muayene_bitis)}${belgeBtnHtml('ekici', 'muayene')}</b></div>
+        <div class="evrak-line"><span>Ye&scedil;il Kart</span><b>${tarihUyariFmt(a.yesilkart_bitis)}${belgeBtnHtml('ekici', 'ye')}</b></div>
+        <div class="evrak-line"><span>Yetki / L2 Belgesi</span><b>${tarihUyariFmt(a.yetki_belge_bitis)}${belgeBtnHtml('ekici', 'yetki')}</b></div>`;
     }
 
     const rbl = document.getElementById('romork-bilgi-listesi');
     if (rbl) {
-      const rPlaka = rmk.plaka || (s.atanan_romork && s.atanan_romork !== 'ATANMADI' ? s.atanan_romork : 'Atanmadı');
+      const rPlaka = rmk.plaka || (s.atanan_romork && s.atanan_romork !== 'ATANMADI' ? s.atanan_romork : 'Atanmad&imath;');
       rbl.innerHTML = `
-        <div style="font-weight:700; color:#0F172A; margin-bottom:4px"><svg style="width:20px;height:14px;vertical-align:-2px;margin-right:4px" viewBox="0 0 36 20" fill="none" xmlns="http://w3.org"><rect x="1" y="2" width="33" height="11" rx="1.5" fill="#991B1B"/><path d="M5 13V17H8" stroke="#334155" stroke-width="2" stroke-linecap="round"/><circle cx="23" cy="16" r="2.8" fill="#1E293B"/><circle cx="30" cy="16" r="2.8" fill="#1E293B"/></svg>Yarı Römork: ${rPlaka} <small style="color:#64748B">(${rmk.marka_model || '-'})</small></div>
-                <div class="evrak-line"><span>Römork Kasko</span><b>${tarihUyariFmt(rmk.kasko_bitis)}</b></div>
-        <div class="evrak-line"><span>Römork Muayene</span><b>${tarihUyariFmt(rmk.muayene_bitis)}</b></div>
-        <div class="evrak-line"><span>Römork Yeşil Kart</span><b>${tarihUyariFmt(rmk.yesilkart_bitis)}</b></div>
-        <div class="evrak-line"><span>Römork L2 / Yetki Belgesi</span><b>${tarihUyariFmt(rmk.yetki_belge_bitis)}</b></div>`;
+        <div style="font-weight:700; color:#0F172A; margin-bottom:4px">&#128666; Yar&imath; R&ouml;mork: ${rPlaka} <small style="color:#64748B">(${rmk.marka_model || '-'})</small></div>
+        <div class="evrak-line"><span>R&ouml;mork Kasko</span><b>${tarihUyariFmt(rmk.kasko_bitis)}${belgeBtnHtml('mork', 'kasko')}</b></div>
+        <div class="evrak-line"><span>R&ouml;mork Muayene</span><b>${tarihUyariFmt(rmk.muayene_bitis)}${belgeBtnHtml('mork', 'muayene')}</b></div>
+        <div class="evrak-line"><span>R&ouml;mork Ye&scedil;il Kart</span><b>${tarihUyariFmt(rmk.yesilkart_bitis)}${belgeBtnHtml('mork', 'ye')}</b></div>
+        <div class="evrak-line"><span>R&ouml;mork L2 / Yetki Belgesi</span><b>${tarihUyariFmt(rmk.yetki_belge_bitis)}${belgeBtnHtml('mork', 'yetki')}</b></div>`;
     }
 
     const dbl = document.getElementById('dijital-belge-linkler');
-    if (dbl) {
-      dbl.innerHTML = (d.dijital_dosyalar || []).map(b =>
-        `<a href="/api/belge_indir?id=${b.id}" target="_blank" class="btn-primary" style="display:block; text-align:center; text-decoration:none; background:#0284C7; margin-top:6px">📄 ${b.ad} Görüntüle</a>`).join('');
-    }
+    if (dbl) dbl.innerHTML = '';
+    const adbl = document.getElementById('arac-dijital-belge-linkler');
+    if (adbl) adbl.innerHTML = '';
 
+    if (d.profil_foto_b64) {
+      window._SON_PROFIL_B64 = d.profil_foto_b64;
+      document.querySelectorAll('#k-foto-img, #profil-foto-img, .avatar-img').forEach(function(el) {
+        el.src = d.profil_foto_b64;
+        el.style.display = 'block';
+      });
+      document.querySelectorAll('#k-foto-harf, .avatar-harf').forEach(function(el) {
+        el.style.display = 'none';
+      });
+      window._SON_PROFIL_B64 = d.profil_foto_b64;
+      const pImg = document.getElementById('k-foto-img');
+      const pHarf = document.getElementById('k-foto-harf');
+      if (pImg) { pImg.src = d.profil_foto_b64; pImg.style.display = 'block'; }
+      if (pHarf) { pHarf.style.display = 'none'; }
+    }
     window._AKTIF_SEFER = sf;
     const sr = document.getElementById('s-rota');
     if (sr) {
@@ -844,7 +870,7 @@ function altSayfaAc(id, baslik) {
       `<div class="evrak-line"><div><b>Sürüş: ${t.surus_saat || '-'} | Mola: ${t.mola_saat || '-'}</b><br><small style="color:#64748B">Zimmet: ${t.zimmet_durum || '-'} | ${t.eksik_notu || ''}</small></div><small>${t.tarih || ''}</small></div>`
     ).join('') || 'Henüz takograf kaydı bulunmuyor.';
     const yl = document.getElementById('yakit-listesi');
-    if (yl) yl.innerHTML = (d.yakit || []).map(y => `<div class="list-card"><div><b>⛽ ${y.ad}</b><br><small style="color:#64748B">${y.ulke_sehir}</small></div>${y.koordinat ? `<a href="https://tomtom.com{y.koordinat.replace(/ /g,'')},14z" target="_blank" class="icon-action">📍</a>` : ''}</div>`).join('') || '<div class="card">İstasyon kaydı yok.</div>';
+    if (yl) yl.innerHTML = (d.yakit || []).map(y => { const hedef = String(y.koordinat || ((y.ad || "") + " " + (y.ulke_sehir || ""))).trim().replace(/'/g, ""); return `<div class="list-card"><div><b>&#9981; ${y.ad}</b><br><small style="color:#64748B">${y.ulke_sehir || ""} ${y.koordinat ? "(" + y.koordinat + ")" : ""}</small></div>${hedef ? `<button type="button" onclick="rotaAc('${hedef}')" class="icon-action" style="border:none; cursor:pointer" title="TomTom TIR Rotasi Ciz">&#128205;</button>` : ''}</div>`; }).join('') || '<div class="card">&#304;stasyon kayd&#305; yok.</div>';
   } catch (e) {
     console.log(e);
   }
@@ -1381,7 +1407,7 @@ function canliUyariGoster(tur, baslik, detay) {
 
 var _SW_REG = null;
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js').then(reg => {
+  navigator.serviceWorker.register('sw.js?v=4').then(reg => {
     _SW_REG = reg;
     if (typeof AKTIF_SOFOR !== 'undefined' && AKTIF_SOFOR && reg.active) {
       reg.active.postMessage({ sofor: AKTIF_SOFOR.ad_soyad });
@@ -1419,7 +1445,7 @@ async function bildirimVeSesAc() {
 
 var _SW_REG = null;
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js').then(reg => {
+  navigator.serviceWorker.register('sw.js?v=4').then(reg => {
     _SW_REG = reg;
     if (typeof AKTIF_SOFOR !== 'undefined' && AKTIF_SOFOR && reg.active) {
       reg.active.postMessage({ sofor: AKTIF_SOFOR.ad_soyad });
@@ -1501,4 +1527,80 @@ setInterval(function(){ if (AKTIF_SOFOR) verileriYukle(); }, 5000);
 </div>
 
 <audio id="gc-zil-sesi" src="bildirim.wav" preload="auto"></audio>
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js?v=4').then(function(reg) {
+    window._SW_REG = reg;
+  }).catch(function(){});
+  navigator.serviceWorker.ready.then(function(reg) {
+    window._SW_REG = reg;
+    if (window._TOPLAM_BILDIRIM > 0 && 'setAppBadge' in navigator) {
+      navigator.setAppBadge(window._TOPLAM_BILDIRIM).catch(function(){});
+    }
+  });
+}
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js?v=4').then(function(reg) {
+    window._SW_REG = reg;
+  }).catch(function(){});
+  navigator.serviceWorker.ready.then(function(reg) {
+    window._SW_REG = reg;
+    if (window._TOPLAM_BILDIRIM > 0 && 'setAppBadge' in navigator) {
+      navigator.setAppBadge(window._TOPLAM_BILDIRIM).catch(function(){});
+    }
+  });
+}
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js?v=4').then(function(reg) {
+    window._SW_REG = reg;
+  }).catch(function(){});
+  navigator.serviceWorker.ready.then(function(reg) {
+    window._SW_REG = reg;
+    if (window._TOPLAM_BILDIRIM > 0 && 'setAppBadge' in navigator) {
+      navigator.setAppBadge(window._TOPLAM_BILDIRIM).catch(function(){});
+    }
+  });
+}
+</script>
+<div id="gc-belge-modal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.88); z-index:9999; flex-direction:column; padding:12px;">
+  <div style="display:flex; justify-content:space-between; align-items:center; color:white; padding:8px 4px;">
+    <b id="gc-belge-baslik" style="font-size:14px">Belge Önizleme</b>
+    <div style="display:flex; gap:8px;">
+      <a id="gc-belge-indir" download="belge" style="background:#16A34A; color:white; padding:6px 12px; border-radius:8px; text-decoration:none; font-size:13px; font-weight:700">⬇ İndir</a>
+      <button type="button" onclick="document.getElementById('gc-belge-modal').style.display='none'" style="background:#DC2626; color:white; border:none; padding:6px 12px; border-radius:8px; font-weight:700; cursor:pointer">✕ Kapat</button>
+    </div>
+  </div>
+  <div id="gc-belge-icerik" style="flex:1; background:white; border-radius:12px; overflow:auto; display:flex; align-items:center; justify-content:center; padding:8px;"></div>
+</div>
+<script>
+async function dijitalBelgeAc(bid, baslik) {
+  const modal = document.getElementById('gc-belge-modal');
+  const icerik = document.getElementById('gc-belge-icerik');
+  const indir = document.getElementById('gc-belge-indir');
+  document.getElementById('gc-belge-baslik').innerText = baslik || 'Dijital Belge';
+  icerik.innerHTML = '<div style="padding:30px; color:#334155; font-weight:700">⏳ Belge yükleniyor, lütfen bekleyin...</div>';
+  modal.style.display = 'flex';
+  try {
+    const r = await origFetch(FB_URL + '/belge_dosya/' + encodeURIComponent(bid) + '.json');
+    const b = await r.json();
+    if (!b || !b.veri) {
+      icerik.innerHTML = '<div style="padding:30px; color:#DC2626">Belge dosyası bulunamadı.</div>';
+      return;
+    }
+    indir.href = b.veri;
+    indir.download = b.dosya || 'belge';
+    if ((b.mime || '').includes('pdf') || b.veri.startsWith('data:application/pdf')) {
+      icerik.innerHTML = `<iframe src="${b.veri}" style="width:100%; height:100%; border:none;"></iframe>`;
+    } else {
+      icerik.innerHTML = `<img src="${b.veri}" style="max-width:100%; max-height:100%; object-fit:contain;" />`;
+    }
+  } catch (e) {
+    icerik.innerHTML = '<div style="padding:30px; color:#DC2626">Bağlantı hatası: ' + e + '</div>';
+  }
+}
+</script>
 </body></html>
