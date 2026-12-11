@@ -78,52 +78,41 @@
 </style>
 <link rel="stylesheet" href="/leaflet.css"/>
 <script src="/leaflet.js"></script>
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" href="/manifest.json">
 
-<script type="module">
-  import { initializeApp } from "https://gstatic.com";
-  import { getDatabase, ref, set, push, onValue, get } from "https://gstatic.com";
 
-  const firebaseConfig = {
-    apiKey: "AIzaSyDLtmcRl9BrqzcQBZW9QCnG-oxjRkfjfLU",
-    authDomain: "global-compass-64d7f.firebaseapp.com",
-    databaseURL: "https://global-compass-64d7f-default-rtdb.firebaseio.com",
-    projectId: "global-compass-64d7f",
-    storageBucket: "global-compass-64d7f.firebasestorage.app",
-    messagingSenderId: "772586649417",
-    appId: "1:772586649417:web:9b2eaeef7595c2b6434c98"
-  };
 
-  const app = initializeApp(firebaseConfig);
-  const db = getDatabase(app);
-  window._FB = { db, ref, set, push, onValue, get };
 
+<script>
+  const FB_URL = "https://global-compass-64d7f-default-rtdb" + ".firebaseio.com";
   const origFetch = window.fetch;
   window.fetch = async function(url, opts) {
     const u = String(url);
     if (u.includes("/api/giris")) {
-      const body = JSON.parse(opts.body || "{}");
-      const snap = await get(ref(db, "soforler"));
-      const list = snap.val() || {};
+      const body = JSON.parse((opts && opts.body) || "{}");
+      const r = await origFetch(FB_URL + "/soforler.json");
+      const list = (await r.json()) || {};
       for (const k in list) {
-        if ((list[k].ad_soyad === body.ad_soyad || list[k].telefon === body.telefon) && String(list[k].sifre) === String(body.sifre)) {
-          return new Response(JSON.stringify({ ok: true, sofor: list[k] }), { status: 200 });
+        const s = list[k];
+        if ((s.ad_soyad === body.ad_soyad || s.telefon === body.telefon || k === body.ad_soyad) && String(s.sifre) === String(body.sifre)) {
+          return new Response(JSON.stringify({ ok: true, sofor: s }), { status: 200 });
         }
       }
-      return new Response(JSON.stringify({ ok: false, hata: "Bilgiler hatali veya merkez henuz senkronize etmedi" }), { status: 200 });
+      return new Response(JSON.stringify({ ok: false, hata: "Kullanici adi veya sifre hatali" }), { status: 200 });
     }
     if (u.includes("/api/veri")) {
       const params = new URLSearchParams(u.split("?")[1] || "");
       const sofor = params.get("sofor") || "";
       const key = sofor.replace(/[^a-zA-Z0-9_-]/g, "_");
-      const snap = await get(ref(db, "veri/" + key));
-      return new Response(JSON.stringify(snap.val() || { sefer: null, mesajlar: [], belgeler: [], arac: {} }), { status: 200 });
+      const r = await origFetch(FB_URL + "/veri/" + key + ".json");
+      const d = (await r.json()) || { sefer: null, mesajlar: [], belgeler: [], arac: {} };
+      return new Response(JSON.stringify(d), { status: 200 });
     }
     if (u.includes("/api/mesaj") || u.includes("/api/evrak") || u.includes("/api/konum")) {
-      const body = JSON.parse(opts.body || "{}");
+      const body = JSON.parse((opts && opts.body) || "{}");
       const tip = u.includes("mesaj") ? "mesajlar" : (u.includes("evrak") ? "evraklar" : "konumlar");
       body._zaman = Date.now();
-      await push(ref(db, "gelen/" + tip), body);
+      await origFetch(FB_URL + "/gelen/" + tip + ".json", { method: "POST", body: JSON.stringify(body) });
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     }
     return origFetch.apply(this, arguments);
