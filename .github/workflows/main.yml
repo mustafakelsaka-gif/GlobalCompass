@@ -18,7 +18,6 @@ jobs:
           printf 'plugins { id "com.android.application" version "8.2.2" apply false }\n' > build.gradle
           printf 'plugins { id "com.android.application" }\nandroid {\n namespace "com.globalnakliyat.compass"\n compileSdk 34\n defaultConfig { applicationId "com.globalnakliyat.compass"; minSdk 24; targetSdk 34; versionCode 1; versionName "1.0.0" }\n compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }\n}\ndependencies { implementation "androidx.appcompat:appcompat:1.6.1" }\n' > app/build.gradle
           printf '<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://android.com">\n<uses-permission android:name="android.permission.INTERNET" />\n<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n<uses-permission android:name="android.permission.VIBRATE" />\n<application android:allowBackup="true" android:icon="@mipmap/ic_launcher" android:label="Global Compass" android:usesCleartextTraffic="true" android:theme="@style/Theme.AppCompat.Light.NoActionBar">\n<activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter></activity>\n<service android:name=".BildirimServisi" android:enabled="true" android:exported="false" />\n</application>\n</manifest>\n' > app/src/main/AndroidManifest.xml
-
       - name: Write Java Sources
         run: |
           python3 -c '
@@ -101,4 +100,3 @@ jobs:
         with:
           name: GlobalCompass-APK
           path: app/build/outputs/apk/debug/app-debug.apk
-
