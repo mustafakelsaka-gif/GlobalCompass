@@ -84,6 +84,7 @@
   const FB_URL = "https://global-compass-64d7f-default-rtdb" + ".firebaseio.com";
   const PHOTON_API = "https://photon." + "komoot.io/api/?limit=5&q=";
   const NOMINATIM_API = "https://nominatim." + "openstreetmap.org/search?format=json&limit=5&q=";
+  const OSRM_API = "https://router." + "project-osrm.org/route/v1/driving/";
   const origFetch = window.fetch;
 
   window.fetch = async function(url, opts) {
@@ -114,26 +115,45 @@
     if (u.includes("/api/rota_bul")) {
       const params = new URLSearchParams(u.split("?")[1] || "");
       const q = (params.get("q") || "").trim();
+      const slat = parseFloat(params.get("slat") || "40.5506");
+      const slon = parseFloat(params.get("slon") || "34.9556");
+      let lat = null, lon = null, ad = q;
       try {
         const r = await origFetch(PHOTON_API + encodeURIComponent(q));
         const d = await r.json();
         if (d && d.features && d.features.length > 0) {
           const f = d.features[0];
-          const [lon, lat] = f.geometry.coordinates;
+          lon = f.geometry.coordinates[0];
+          lat = f.geometry.coordinates[1];
           const p = f.properties || {};
-          const ad = [p.name, p.city || p.town || p.county, p.country].filter(Boolean).join(", ") || q;
-          return new Response(JSON.stringify({ ok: true, lat, lon, ad, isim: ad, features: d.features }), { status: 200 });
+          ad = [p.name, p.city || p.town || p.county, p.country].filter(Boolean).join(", ") || q;
         }
       } catch (e) {}
+      if (lat === null) {
+        try {
+          const r2 = await origFetch(NOMINATIM_API + encodeURIComponent(q));
+          const d2 = await r2.json();
+          if (d2 && d2.length > 0) {
+            lat = parseFloat(d2[0].lat);
+            lon = parseFloat(d2[0].lon);
+            ad = d2[0].display_name || q;
+          }
+        } catch (e) {}
+      }
+      if (lat === null) {
+        return new Response(JSON.stringify({ ok: false, hata: "Adres bulunamadi" }), { status: 200 });
+      }
+      let coords = [[slat, slon], [lat, lon]], mesafe_km = 0, sure_dk = 0;
       try {
-        const r2 = await origFetch(NOMINATIM_API + encodeURIComponent(q));
-        const d2 = await r2.json();
-        if (d2 && d2.length > 0) {
-          const lat = parseFloat(d2[0].lat), lon = parseFloat(d2[0].lon), ad = d2[0].display_name || q;
-          return new Response(JSON.stringify({ ok: true, lat, lon, ad, isim: ad, features: [{ geometry: { coordinates: [lon, lat] }, properties: { name: ad } }] }), { status: 200 });
+        const rr = await origFetch(${OSRM_API},;,?overview=full&geometries=geojson);
+        const rd = await rr.json();
+        if (rd && rd.routes && rd.routes.length > 0) {
+          coords = rd.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+          mesafe_km = Math.round(rd.routes[0].distance / 100) / 10;
+          sure_dk = Math.round(rd.routes[0].duration / 60);
         }
       } catch (e) {}
-      return new Response(JSON.stringify({ ok: false, hata: "Adres bulunamadi", features: [] }), { status: 200 });
+      return new Response(JSON.stringify({ ok: true, lat, lon, ad, coords, mesafe_km, sure_dk }), { status: 200 });
     }
     if (u.includes("/api/veri")) {
       const params = new URLSearchParams(u.split("?")[1] || "");
@@ -1424,13 +1444,18 @@ setInterval(function(){ if (AKTIF_SOFOR) verileriYukle(); }, 5000);
 <audio id="gc-zil-sesi" src="/bildirim.wav" preload="auto"></audio>
 
 <script>
+  let _osmEklendi = false;
   setInterval(function() {
     try {
-      if (window.map && typeof window.map.invalidateSize === "function") window.map.invalidateSize();
-      if (window.navMap && typeof window.navMap.invalidateSize === "function") window.navMap.invalidateSize();
-      if (window.harita && typeof window.harita.invalidateSize === "function") window.harita.invalidateSize();
+      if (window.MOBIL_MAP) {
+        window.MOBIL_MAP.invalidateSize();
+        if (!_osmEklendi && window.L) {
+          L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(window.MOBIL_MAP);
+          _osmEklendi = true;
+        }
+      }
     } catch(e) {}
-  }, 1500);
+  }, 1000);
 </script>
 
 </body></html>
