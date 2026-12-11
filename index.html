@@ -82,6 +82,7 @@
 
 <script>
   const FB_URL = "https://global-compass-64d7f-default-rtdb" + ".firebaseio.com";
+  const PHOTON_URL = "https://photon." + "komoot.io/api/?limit=5&q=";
   const origFetch = window.fetch;
   window.fetch = async function(url, opts) {
     const u = String(url);
@@ -107,6 +108,13 @@
         }
       }
       return new Response(JSON.stringify({ ok: false, hata: "Hatalı kullanıcı adı veya PIN!" }), { status: 200 });
+    }
+    if (u.includes("/api/rota_bul")) {
+      const params = new URLSearchParams(u.split("?")[1] || "");
+      const q = params.get("q") || "";
+      const r = await origFetch(PHOTON_URL + encodeURIComponent(q));
+      const d = await r.json();
+      return new Response(JSON.stringify(d), { status: 200 });
     }
     if (u.includes("/api/veri")) {
       const params = new URLSearchParams(u.split("?")[1] || "");
