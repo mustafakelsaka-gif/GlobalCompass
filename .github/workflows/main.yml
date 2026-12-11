@@ -14,10 +14,9 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-      - name: Ensure App Icon Exists
+      - name: Accept Android Licenses & Ensure Icon
         run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
           mkdir -p app/src/main/res/mipmap-xxxhdpi
           if [ ! -f app/src/main/res/mipmap-xxxhdpi/ic_launcher.png ]; then
             python3 -c "import base64; open('app/src/main/res/mipmap-xxxhdpi/ic_launcher.png','wb').write(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='))"
