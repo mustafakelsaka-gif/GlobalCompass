@@ -83,22 +83,36 @@
 
 
 
+
+
+
 <script>
   const FB_URL = "https://global-compass-64d7f-default-rtdb" + ".firebaseio.com";
   const origFetch = window.fetch;
   window.fetch = async function(url, opts) {
     const u = String(url);
+    if (u.includes("/api/soforler")) {
+      const r = await origFetch(FB_URL + "/soforler.json");
+      const list = (await r.json()) || {};
+      return new Response(JSON.stringify(Object.values(list)), { status: 200 });
+    }
     if (u.includes("/api/giris")) {
       const body = JSON.parse((opts && opts.body) || "{}");
+      const girilenAd = String(body.ad || body.ad_soyad || "").trim().toLowerCase();
+      const girilenPin = String(body.pin || body.sifre || "").trim();
       const r = await origFetch(FB_URL + "/soforler.json");
       const list = (await r.json()) || {};
       for (const k in list) {
         const s = list[k];
-        if ((s.ad_soyad === body.ad_soyad || s.telefon === body.telefon || k === body.ad_soyad) && String(s.sifre) === String(body.sifre)) {
+        const ad1 = String(s.ad_soyad || "").trim().toLowerCase();
+        const ad2 = String(s.mobil_kullanici || "").trim().toLowerCase();
+        const tel = String(s.telefon || "").trim();
+        const sifre = String(s.pin || s.sifre || "1234").trim();
+        if ((ad1 === girilenAd || ad2 === girilenAd || tel === girilenAd) && sifre === girilenPin) {
           return new Response(JSON.stringify({ ok: true, sofor: s }), { status: 200 });
         }
       }
-      return new Response(JSON.stringify({ ok: false, hata: "Kullanici adi veya sifre hatali" }), { status: 200 });
+      return new Response(JSON.stringify({ ok: false, hata: "Hatalı kullanıcı adı veya PIN!" }), { status: 200 });
     }
     if (u.includes("/api/veri")) {
       const params = new URLSearchParams(u.split("?")[1] || "");
@@ -108,11 +122,11 @@
       const d = (await r.json()) || { sefer: null, mesajlar: [], belgeler: [], arac: {} };
       return new Response(JSON.stringify(d), { status: 200 });
     }
-    if (u.includes("/api/mesaj") || u.includes("/api/evrak") || u.includes("/api/konum")) {
+    if (u.includes("/api/")) {
       const body = JSON.parse((opts && opts.body) || "{}");
-      const tip = u.includes("mesaj") ? "mesajlar" : (u.includes("evrak") ? "evraklar" : "konumlar");
+      const yol = u.split("/api/")[1].split("?")[0];
       body._zaman = Date.now();
-      await origFetch(FB_URL + "/gelen/" + tip + ".json", { method: "POST", body: JSON.stringify(body) });
+      await origFetch(FB_URL + "/gelen/" + yol + ".json", { method: "POST", body: JSON.stringify(body) });
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     }
     return origFetch.apply(this, arguments);
