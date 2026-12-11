@@ -82,8 +82,10 @@
 
 <script>
   const FB_URL = "https://global-compass-64d7f-default-rtdb" + ".firebaseio.com";
-  const PHOTON_URL = "https://photon." + "komoot.io/api/?limit=5&q=";
+  const PHOTON_API = "https://photon." + "komoot.io/api/?limit=5&q=";
+  const NOMINATIM_API = "https://nominatim." + "openstreetmap.org/search?format=json&limit=5&q=";
   const origFetch = window.fetch;
+
   window.fetch = async function(url, opts) {
     const u = String(url);
     if (u.includes("/api/soforler")) {
@@ -111,10 +113,27 @@
     }
     if (u.includes("/api/rota_bul")) {
       const params = new URLSearchParams(u.split("?")[1] || "");
-      const q = params.get("q") || "";
-      const r = await origFetch(PHOTON_URL + encodeURIComponent(q));
-      const d = await r.json();
-      return new Response(JSON.stringify(d), { status: 200 });
+      const q = (params.get("q") || "").trim();
+      try {
+        const r = await origFetch(PHOTON_API + encodeURIComponent(q));
+        const d = await r.json();
+        if (d && d.features && d.features.length > 0) {
+          const f = d.features[0];
+          const [lon, lat] = f.geometry.coordinates;
+          const p = f.properties || {};
+          const ad = [p.name, p.city || p.town || p.county, p.country].filter(Boolean).join(", ") || q;
+          return new Response(JSON.stringify({ ok: true, lat, lon, ad, isim: ad, features: d.features }), { status: 200 });
+        }
+      } catch (e) {}
+      try {
+        const r2 = await origFetch(NOMINATIM_API + encodeURIComponent(q));
+        const d2 = await r2.json();
+        if (d2 && d2.length > 0) {
+          const lat = parseFloat(d2[0].lat), lon = parseFloat(d2[0].lon), ad = d2[0].display_name || q;
+          return new Response(JSON.stringify({ ok: true, lat, lon, ad, isim: ad, features: [{ geometry: { coordinates: [lon, lat] }, properties: { name: ad } }] }), { status: 200 });
+        }
+      } catch (e) {}
+      return new Response(JSON.stringify({ ok: false, hata: "Adres bulunamadi", features: [] }), { status: 200 });
     }
     if (u.includes("/api/veri")) {
       const params = new URLSearchParams(u.split("?")[1] || "");
@@ -1403,4 +1422,15 @@ setInterval(function(){ if (AKTIF_SOFOR) verileriYukle(); }, 5000);
 </div>
 
 <audio id="gc-zil-sesi" src="/bildirim.wav" preload="auto"></audio>
+
+<script>
+  setInterval(function() {
+    try {
+      if (window.map && typeof window.map.invalidateSize === "function") window.map.invalidateSize();
+      if (window.navMap && typeof window.navMap.invalidateSize === "function") window.navMap.invalidateSize();
+      if (window.harita && typeof window.harita.invalidateSize === "function") window.harita.invalidateSize();
+    } catch(e) {}
+  }, 1500);
+</script>
+
 </body></html>
