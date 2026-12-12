@@ -131,6 +131,17 @@
   window.fetch = async function(url, opts) {
     const u = String(url);
     if (u.includes("/api/soforler")) {
+      const rYon = await origFetch(FB_URL + "/yoneticiler.json");
+      const yList = (await rYon.json()) || {};
+      for (const yk in yList) {
+        const y = yList[yk];
+        const yUser = String(y.kullanici_adi || "").trim().toLowerCase();
+        const yAd = String(y.ad_soyad || "").trim().toLowerCase();
+        const ySifre = String(y.sifre || y.pin || "1234").trim();
+        if ((yUser === girilenAd || yAd === girilenAd) && ySifre === girilenPin) {
+          return new Response(JSON.stringify({ ok: true, sofor: { id: "ADM_" + yk, ad_soyad: y.ad_soyad || y.kullanici_adi, rol: "ADMIN", is_admin: true } }), { status: 200 });
+        }
+      }
       const r = await origFetch(FB_URL + "/soforler.json");
       const list = (await r.json()) || {};
       return new Response(JSON.stringify(Object.values(list)), { status: 200 });
@@ -139,6 +150,17 @@
       const body = JSON.parse((opts && opts.body) || "{}");
       const girilenAd = String(body.ad || body.ad_soyad || "").trim().toLowerCase();
       const girilenPin = String(body.pin || body.sifre || "").trim();
+      const rYon = await origFetch(FB_URL + "/yoneticiler.json");
+      const yList = (await rYon.json()) || {};
+      for (const yk in yList) {
+        const y = yList[yk];
+        const yUser = String(y.kullanici_adi || "").trim().toLowerCase();
+        const yAd = String(y.ad_soyad || "").trim().toLowerCase();
+        const ySifre = String(y.sifre || y.pin || "1234").trim();
+        if ((yUser === girilenAd || yAd === girilenAd) && ySifre === girilenPin) {
+          return new Response(JSON.stringify({ ok: true, sofor: { id: "ADM_" + yk, ad_soyad: y.ad_soyad || y.kullanici_adi, rol: "ADMIN", is_admin: true } }), { status: 200 });
+        }
+      }
       const r = await origFetch(FB_URL + "/soforler.json");
       const list = (await r.json()) || {};
       for (const k in list) {
@@ -239,7 +261,7 @@
   .bottom-nav .nav-btn, .nav-bar .nav-btn { color: rgba(255,255,255,0.82) !important; }
   .bottom-nav .nav-btn.active, .nav-bar .nav-btn.active { color: #FFFFFF !important; background: rgba(0,0,0,0.22) !important; border-radius: 10px; }
 </style>
-</head>
+<style>html { background-color: #991B1B !important; }</style></head>
 <body>
 <!-- 1. G?R?? EKRANI -->
 <div id="login-screen" class="login-wrap">
@@ -562,21 +584,36 @@ async function sifreKaydet() {
   msg.style.color = '#0284C7';
   msg.innerText = 'Kaydediliyor...';
   try {
+        const adSoyad = String(sf.ad_soyad || '').trim();
+    const sKey = adSoyad.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const rMevcut = await origFetch(FB_URL + '/soforler/' + sKey + '.json');
+    const sMevcut = (await rMevcut.json()) || {};
+    const kayitliPin = String(sMevcut.pin || sMevcut.sifre || sf.pin || sf.sifre || '1234').trim();
+    if (eski_pin !== kayitliPin) {
+      msg.style.color = '#DC2626';
+      msg.innerText = 'Mevcut şifreniz hatalı!';
+      return;
+    }
+    await origFetch(FB_URL + '/soforler/' + sKey + '.json', {
+      method: 'PATCH',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ pin: yeni_pin, sifre: yeni_pin, mobil_pin: yeni_pin })
+    });
     const res = await fetch('/api/sifre_degistir', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ id: sf.id, ad: sf.ad_soyad, eski_pin: eski_pin, yeni_pin: yeni_pin })
+      body: JSON.stringify({ id: sf.id, sofor: adSoyad, ad: adSoyad, eski_pin: eski_pin, yeni_pin: yeni_pin })
     });
     const data = await res.json();
     if (data.ok) {
       msg.style.color = '#16A34A';
-      msg.innerText = '✅ Şifreniz başarıyla güncellendi!';
-      if (AKTIF_SOFOR) { AKTIF_SOFOR.mobil_pin = yeni_pin; }
+      msg.innerText = 'Şifreniz başarıyla güncellendi!';
+      if (AKTIF_SOFOR) { AKTIF_SOFOR.pin = yeni_pin; AKTIF_SOFOR.sifre = yeni_pin; AKTIF_SOFOR.mobil_pin = yeni_pin; }
       if (localStorage.getItem('gn_sofor')) { localStorage.setItem('gn_sofor', JSON.stringify(AKTIF_SOFOR || sf)); }
       setTimeout(() => { document.getElementById('sifre-modal').style.display = 'none'; }, 1000);
     } else {
       msg.style.color = '#DC2626';
-      msg.innerText = '❌ ' + (data.hata || 'Hata oluştu!');
+      msg.innerText = data.hata || 'Hata oluştu!';
     }
   } catch (err) {
     msg.style.color = '#DC2626';
@@ -1570,7 +1607,8 @@ if ('serviceWorker' in navigator) {
   <div style="display:flex; justify-content:space-between; align-items:center; color:white; padding:8px 4px;">
     <b id="gc-belge-baslik" style="font-size:14px">Belge Önizleme</b>
     <div style="display:flex; gap:8px;">
-      <a id="gc-belge-indir" download="belge" style="background:#16A34A; color:white; padding:6px 12px; border-radius:8px; text-decoration:none; font-size:13px; font-weight:700">⬇ İndir</a>
+      <button type="button" onclick="dijitalBelgePaylas()" style="background:#0284C7; color:white; border:none; padding:6px 11px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer">&#128228; Payla&scedil;</button>
+      <a id="gc-belge-indir" download="belge" style="background:#16A34A; color:white; padding:6px 11px; border-radius:8px; text-decoration:none; font-size:12px; font-weight:700">&#11015; &#304;ndir</a>
       <button type="button" onclick="document.getElementById('gc-belge-modal').style.display='none'" style="background:#DC2626; color:white; border:none; padding:6px 12px; border-radius:8px; font-weight:700; cursor:pointer">✕ Kapat</button>
     </div>
   </div>
@@ -1603,4 +1641,279 @@ async function dijitalBelgeAc(bid, baslik) {
   }
 }
 </script>
-</body></html>
+<div id="gc-admin-ekran" style="display:none; position:fixed; inset:0; background:#F1F5F9; z-index:9998; flex-direction:column; overflow:hidden;">
+  <div style="background:linear-gradient(135deg,#991B1B,#7F1D1D); color:white; padding:10px 14px; display:flex; justify-content:space-between; align-items:center;">
+    <div><div style="font-size:10px; opacity:0.85; letter-spacing:0.5px">GLOBAL COMPASS • KURUMSAL FİLO MERKEZİ</div><div id="adm-baslik-ad" style="font-size:15px; font-weight:800">&#128081; Yönetici Paneli</div></div>
+    <div style="display:flex; gap:6px;">
+      <button type="button" onclick="adminVeriYenile()" style="background:rgba(255,255,255,0.2); color:white; border:none; border-radius:8px; padding:6px 10px; font-weight:700; cursor:pointer">&#128260; Yenile</button>
+      <button type="button" onclick="cikisYap()" style="background:#1E293B; color:white; border:none; border-radius:8px; padding:6px 10px; font-size:12px; font-weight:700; cursor:pointer">Çıkış</button>
+    </div>
+  </div>
+  <div style="display:flex; background:white; border-bottom:1px solid #CBD5E1; overflow-x:auto; white-space:nowrap; flex-shrink:0;">
+    <button type="button" class="adm-tab" onclick="adminSekme('ozet', this)" style="padding:10px 11px; border:none; background:#FEF2F2; color:#991B1B; font-weight:800; font-size:12px; border-bottom:3px solid #991B1B; cursor:pointer">&#128202; Özet</button>
+    <button type="button" class="adm-tab" onclick="adminSekme('arac', this)" style="padding:10px 11px; border:none; background:white; color:#475569; font-weight:700; font-size:12px; cursor:pointer">&#128667; Araçlar</button>
+    <button type="button" class="adm-tab" onclick="adminSekme('sofor', this)" style="padding:10px 11px; border:none; background:white; color:#475569; font-weight:700; font-size:12px; cursor:pointer">&#128100; Şoförler</button>
+    <button type="button" class="adm-tab" onclick="adminSekme('sefer', this)" style="padding:10px 11px; border:none; background:white; color:#475569; font-weight:700; font-size:12px; cursor:pointer">&#128230; Seferler</button>
+    <button type="button" class="adm-tab" onclick="adminSekme('evrak', this)" style="padding:10px 11px; border:none; background:white; color:#475569; font-weight:700; font-size:12px; cursor:pointer">&#129534; Evrak</button>
+    <button type="button" class="adm-tab" onclick="adminSekme('ariza', this)" style="padding:10px 11px; border:none; background:white; color:#475569; font-weight:700; font-size:12px; cursor:pointer">&#128680; Arıza/Bakım</button>
+    <button type="button" class="adm-tab" onclick="adminSekme('mesaj', this)" style="padding:10px 11px; border:none; background:white; color:#475569; font-weight:700; font-size:12px; cursor:pointer">&#128172; Mesaj</button>
+    <button type="button" class="adm-tab" onclick="adminSekme('kurumsal', this)" style="padding:10px 11px; border:none; background:white; color:#475569; font-weight:700; font-size:12px; cursor:pointer">&#127970; Kurumsal</button>
+  </div>
+  <div id="adm-edit-modal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.85); z-index:9999; align-items:center; justify-content:center; padding:12px;">
+  <div style="background:white; border-radius:14px; width:100%; max-width:480px; max-height:90vh; display:flex; flex-direction:column; overflow:hidden;">
+    <div style="background:#991B1B; color:white; padding:12px 14px; display:flex; justify-content:space-between; align-items:center;">
+      <b id="adm-modal-baslik" style="font-size:14px">Düzenle</b>
+      <button type="button" onclick="document.getElementById('adm-edit-modal').style.display='none'" style="background:rgba(255,255,255,0.2); border:none; color:white; border-radius:50%; width:28px; height:28px; cursor:pointer">✕</button>
+    </div>
+    <div id="adm-modal-govde" style="padding:14px; overflow-y:auto; flex:1;"></div>
+  </div>
+</div>
+<div id="adm-icerik" style="flex:1; overflow-y:auto; padding:12px; padding-bottom:30px;"></div>
+</div>
+<script>
+let _ADM_SON_HAREKET = Date.now();
+['click','touchstart','keydown','scroll'].forEach(ev => window.addEventListener(ev, () => { _ADM_SON_HAREKET = Date.now(); }, { passive: true }));
+setInterval(() => {
+  const admEl = document.getElementById('gc-admin-ekran');
+  if (admEl && admEl.style.display === 'flex' && (Date.now() - _ADM_SON_HAREKET > 15 * 60 * 1000)) {
+    alert('🔒 Güvenlik nedeniyle Yönetici oturumu 15 dakika hareketsizlik sonrası kilitlendi.');
+    cikisYap();
+  }
+}, 30000);
+
+function admTarihBadge(tStr) {
+  const s = String(tStr || '').trim();
+  if (!s || s === '-' || s === 'None') return '<span style="color:#64748B">-</span>';
+  const p = s.split('.');
+  if (p.length !== 3) return `<span>${s}</span>`;
+  const dt = new Date(parseInt(p[2], 10), parseInt(p[1], 10) - 1, parseInt(p[0], 10));
+  if (isNaN(dt.getTime())) return `<span>${s}</span>`;
+  const bugun = new Date(); bugun.setHours(0,0,0,0);
+  const farkGun = Math.ceil((dt - bugun) / (1000 * 60 * 60 * 24));
+  if (farkGun < 0) return `<span style="background:#FEE2E2;color:#DC2626;padding:1px 6px;border-radius:5px;font-weight:800">${s} (DOLDU)</span>`;
+  if (farkGun <= 30) return `<span style="background:#FEF3C7;color:#D97706;padding:1px 6px;border-radius:5px;font-weight:800">${s} (${farkGun}g)</span>`;
+  return `<span style="color:#15803D;font-weight:700">${s}</span>`;
+}
+window._ADM_DATA = { araclar: [], soforler: [], is_emirleri: [], evraklar: [], mesajlar: [], bildirimler: [], bakimlar: [], takograf: [], musteriler: [], duyurular: [], rehber: [], yakit: [], arac_belgeleri: {}, sofor_belgeleri: {} };
+window._ADM_SEKME = 'ozet';
+window._ADM_ARA = '';
+
+const _origEkraniAc = window.ekraniAc;
+window.ekraniAc = function() {
+  const rolUst = String((AKTIF_SOFOR && AKTIF_SOFOR.rol) || '').toUpperCase();
+  if (AKTIF_SOFOR && (AKTIF_SOFOR.is_admin || rolUst.indexOf('ADMIN') !== -1 || rolUst.indexOf('YÖNET') !== -1 || rolUst.indexOf('YONET') !== -1)) {
+    document.getElementById('login-screen').style.display = 'none';
+    document.getElementById('app-screen').style.display = 'none';
+    document.getElementById('gc-admin-ekran').style.display = 'flex';
+    document.getElementById('adm-baslik-ad').innerText = '👑 ' + (AKTIF_SOFOR.ad_soyad || 'Yönetici');
+    adminVeriYenile();
+    return;
+  }
+  if (_origEkraniAc) _origEkraniAc();
+};
+
+async function adminVeriYenile() {
+  const kutu = document.getElementById('adm-icerik');
+  if (kutu && !window._ADM_DATA.araclar.length) kutu.innerHTML = '<div class="card" style="text-align:center">⏳ Filo verileri yükleniyor...</div>';
+  try {
+    const r = await origFetch(FB_URL + '/admin_panel.json');
+    const d = await r.json();
+    if (d) {
+      let _ADM_SON_HAREKET = Date.now();
+['click','touchstart','keydown','scroll'].forEach(ev => window.addEventListener(ev, () => { _ADM_SON_HAREKET = Date.now(); }, { passive: true }));
+setInterval(() => {
+  const admEl = document.getElementById('gc-admin-ekran');
+  if (admEl && admEl.style.display === 'flex' && (Date.now() - _ADM_SON_HAREKET > 15 * 60 * 1000)) {
+    alert('🔒 Güvenlik nedeniyle Yönetici oturumu 15 dakika hareketsizlik sonrası kilitlendi.');
+    cikisYap();
+  }
+}, 30000);
+
+function admTarihBadge(tStr) {
+  const s = String(tStr || '').trim();
+  if (!s || s === '-' || s === 'None') return '<span style="color:#64748B">-</span>';
+  const p = s.split('.');
+  if (p.length !== 3) return `<span>${s}</span>`;
+  const dt = new Date(parseInt(p[2], 10), parseInt(p[1], 10) - 1, parseInt(p[0], 10));
+  if (isNaN(dt.getTime())) return `<span>${s}</span>`;
+  const bugun = new Date(); bugun.setHours(0,0,0,0);
+  const farkGun = Math.ceil((dt - bugun) / (1000 * 60 * 60 * 24));
+  if (farkGun < 0) return `<span style="background:#FEE2E2;color:#DC2626;padding:1px 6px;border-radius:5px;font-weight:800">${s} (DOLDU)</span>`;
+  if (farkGun <= 30) return `<span style="background:#FEF3C7;color:#D97706;padding:1px 6px;border-radius:5px;font-weight:800">${s} (${farkGun}g)</span>`;
+  return `<span style="color:#15803D;font-weight:700">${s}</span>`;
+}
+window._ADM_DATA = {
+        araclar: d.araclar || [], soforler: d.soforler || [], is_emirleri: d.is_emirleri || [],
+        evraklar: d.evraklar || [], mesajlar: d.mesajlar || [], bildirimler: d.bildirimler || [],
+        bakimlar: d.bakimlar || [], takograf: d.takograf || [], musteriler: d.musteriler || [],
+        duyurular: d.duyurular || [], rehber: d.rehber || [], yakit: d.yakit || [],
+        arac_belgeleri: d.arac_belgeleri || {}, sofor_belgeleri: d.sofor_belgeleri || {}
+      };
+    }
+  } catch (e) {}
+  adminCiz();
+}
+
+function adminSekme(sekme, btn) {
+  window._ADM_SEKME = sekme; window._ADM_ARA = '';
+  document.querySelectorAll('.adm-tab').forEach(b => { b.style.background = 'white'; b.style.color = '#475569'; b.style.borderBottom = 'none'; });
+  if (btn) { btn.style.background = '#FEF2F2'; btn.style.color = '#991B1B'; btn.style.borderBottom = '3px solid #991B1B'; }
+  adminCiz();
+}
+
+async function adminKomutGonder(payload, mesaj) {
+  await origFetch(FB_URL + '/gelen/admin_islem.json', { method: 'POST', body: JSON.stringify(Object.assign({}, payload, { _zaman: Date.now() })) });
+  document.getElementById('adm-edit-modal').style.display = 'none';
+  alert(mesaj || '✅ İşlem kaydedildi!');
+  setTimeout(adminVeriYenile, 2000);
+}
+function adminAracModalAc(idx) {
+  const yeniMi = (idx === -1);
+  const a = yeniMi ? { plaka:'', tip:'ÇEKİCİ', marka_model:'', sigorta_bitis:'', kasko_bitis:'', muayene_bitis:'', yesilkart_bitis:'', yetki_belge_bitis:'', guncel_km:0, sonraki_bakim_km:0, ruhsat_seri_no:'', arvento_id:'', durum:'AKTİF', notlar:'' } : window._ADM_DATA.araclar[idx];
+  document.getElementById('adm-modal-baslik').innerText = yeniMi ? '➕ Yeni Araç Ekle' : ('✏️ Düzenle: ' + a.plaka);
+  document.getElementById('adm-modal-govde').innerHTML = `<div style="display:grid; gap:6px; font-size:12px;">
+    ${yeniMi ? '<label>Plaka<input id="ae-plaka" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>' : ''}
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+      <label>Tip<input id="ae-tip" value="${a.tip||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Marka/Model<input id="ae-mm" value="${a.marka_model||((a.marka||'')+' '+(a.model||'')).trim()}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Güncel KM<input id="ae-km" type="number" value="${a.guncel_km||0}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Bakım KM<input id="ae-bkm" type="number" value="${a.sonraki_bakim_km||0}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Sigorta<input id="ae-sig" value="${a.sigorta_bitis||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Kasko<input id="ae-kas" value="${a.kasko_bitis||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Muayene<input id="ae-mua" value="${a.muayene_bitis||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Yeşil Kart<input id="ae-yk" value="${a.yesilkart_bitis||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>L2/Yetki<input id="ae-l2" value="${a.yetki_belge_bitis||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Ruhsat No<input id="ae-ruh" value="${a.ruhsat_seri_no||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Arvento ID<input id="ae-arv" value="${a.arvento_id||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Durum<input id="ae-drm" value="${a.durum||'AKTİF'}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+    </div>
+    <label>Notlar<input id="ae-not" value="${a.notlar||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+    <button type="button" onclick="adminAracKaydet(${yeniMi ? -1 : a.id})" class="btn-primary" style="background:#16A34A; margin-top:4px">Kaydet</button></div>`;
+  document.getElementById('adm-edit-modal').style.display = 'flex';
+}
+function adminAracKaydet(id) {
+  adminKomutGonder({ tip: id === -1 ? 'arac_ekle' : 'arac_guncelle', id: id, plaka: id === -1 ? document.getElementById('ae-plaka').value.trim() : '', tip_ad: document.getElementById('ae-tip').value.trim(), marka_model: document.getElementById('ae-mm').value.trim(), guncel_km: document.getElementById('ae-km').value, sonraki_bakim_km: document.getElementById('ae-bkm').value, sigorta_bitis: document.getElementById('ae-sig').value.trim(), kasko_bitis: document.getElementById('ae-kas').value.trim(), muayene_bitis: document.getElementById('ae-mua').value.trim(), yesilkart_bitis: document.getElementById('ae-yk').value.trim(), yetki_belge_bitis: document.getElementById('ae-l2').value.trim(), ruhsat_seri_no: document.getElementById('ae-ruh').value.trim(), arvento_id: document.getElementById('ae-arv').value.trim(), durum: document.getElementById('ae-drm').value.trim(), notlar: document.getElementById('ae-not').value.trim() }, '✅ Araç kaydedildi!');
+}
+function adminSoforModalAc(idx) {
+  const yeniMi = (idx === -1);
+  const s = yeniMi ? { ad_soyad:'', tc_no:'', telefon:'', atanan_plaka:'', atanan_romork:'', ehliyet_bitis:'', src_bitis:'', psiko_bitis:'', takograf_bitis:'', pasaport_no:'', pasaport_bitis:'', vize_ulke:'', vize_bitis:'', mobil_pin:'1234', rol:'KADROLU', karne_puani:100, durum:'AKTİF' } : window._ADM_DATA.soforler[idx];
+  document.getElementById('adm-modal-baslik').innerText = yeniMi ? '➕ Yeni Şoför Ekle' : ('✏️ Düzenle: ' + s.ad_soyad);
+  document.getElementById('adm-modal-govde').innerHTML = `<div style="display:grid; gap:6px; font-size:12px;">
+    ${yeniMi ? '<label>Ad Soyad<input id="se-ad" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>' : ''}
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+      <label>TC No<input id="se-tc" value="${s.tc_no||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Telefon<input id="se-tel" value="${s.telefon||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Çekici Plaka<input id="se-plk" value="${s.atanan_plaka||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Römork Plaka<input id="se-rmk" value="${s.atanan_romork||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Mobil PIN<input id="se-pin" value="${s.mobil_pin||s.pin||'1234'}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-weight:bold;color:#991B1B"></label>
+      <label>Rol<input id="se-rol" value="${s.rol||'KADROLU'}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Ehliyet<input id="se-ehl" value="${s.ehliyet_bitis||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>SRC<input id="se-src" value="${s.src_bitis||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Psikoteknik<input id="se-psi" value="${s.psiko_bitis||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Takograf<input id="se-tak" value="${s.takograf_bitis||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Pasaport No<input id="se-pno" value="${s.pasaport_no||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Pasaport Bitiş<input id="se-pbit" value="${s.pasaport_bitis||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Vize Ülke<input id="se-vul" value="${s.vize_ulke||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+      <label>Vize Bitiş<input id="se-vbit" value="${s.vize_bitis||''}" style="width:100%;padding:7px;border:1px solid #CBD5E1;border-radius:8px"></label>
+    </div>
+    <button type="button" onclick="adminSoforKaydet(${yeniMi ? -1 : s.id}, '${String(s.ad_soyad||'').replace(/'/g,"")}')" class="btn-primary" style="background:#16A34A; margin-top:4px">Kaydet</button></div>`;
+  document.getElementById('adm-edit-modal').style.display = 'flex';
+}
+async function adminSoforKaydet(id, adSoyad) {
+  const yeniPin = document.getElementById('se-pin').value.trim() || '1234';
+  const hedefAd = id === -1 ? document.getElementById('se-ad').value.trim() : adSoyad;
+  if (hedefAd) {
+    const sKey = hedefAd.replace(/[^a-zA-Z0-9_-]/g, '_');
+    await origFetch(FB_URL + '/soforler/' + sKey + '.json', { method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ pin: yeniPin, sifre: yeniPin, mobil_pin: yeniPin }) });
+  }
+  adminKomutGonder({ tip: id === -1 ? 'sofor_ekle' : 'sofor_guncelle', id: id, ad_soyad: hedefAd, tc_no: document.getElementById('se-tc').value.trim(), telefon: document.getElementById('se-tel').value.trim(), atanan_plaka: document.getElementById('se-plk').value.trim(), atanan_romork: document.getElementById('se-rmk').value.trim(), ehliyet_bitis: document.getElementById('se-ehl').value.trim(), src_bitis: document.getElementById('se-src').value.trim(), psiko_bitis: document.getElementById('se-psi').value.trim(), takograf_bitis: document.getElementById('se-tak').value.trim(), pasaport_no: document.getElementById('se-pno').value.trim(), pasaport_bitis: document.getElementById('se-pbit').value.trim(), vize_ulke: document.getElementById('se-vul').value.trim(), vize_bitis: document.getElementById('se-vbit').value.trim(), mobil_pin: yeniPin, rol: document.getElementById('se-rol').value.trim(), karne_puani: 100, durum: 'AKTİF' }, '✅ Şoför kaydedildi!');
+}
+function adminBelgeYukleModal(klasorAdi, baslik, kodSecenekler) {
+  const opts = kodSecenekler.map(k => `<option value="${k[0]}">${k[1]}</option>`).join('');
+  document.getElementById('adm-modal-baslik').innerText = '📤 Belge Yükle: ' + baslik;
+  document.getElementById('adm-modal-govde').innerHTML = `<div style="display:grid; gap:8px; font-size:12px;"><label>Belge Türü<select id="ab-kod" style="width:100%;padding:9px;border:1px solid #CBD5E1;border-radius:8px">${opts}</select></label><label>Dosya Seç<input type="file" id="ab-dosya" accept="image/*,.pdf" style="width:100%;margin-top:4px"></label><button type="button" onclick="adminBelgeGonder('${klasorAdi}')" class="btn-primary" style="background:#0284C7">Yükle ve Kaydet</button></div>`;
+  document.getElementById('adm-edit-modal').style.display = 'flex';
+}
+function adminBelgeGonder(klasorAdi) {
+  const inp = document.getElementById('ab-dosya');
+  if (!inp.files || !inp.files.length) { alert('Lütfen dosya seçin.'); return; }
+  const f = inp.files[0], r = new FileReader();
+  r.onload = function() { adminKomutGonder({ tip: 'belge_yukle_admin', klasor_adi: klasorAdi, kod: document.getElementById('ab-kod').value, dosya_adi: f.name, veri: r.result }, '✅ Belge yüklendi!'); };
+  r.readAsDataURL(f);
+}
+function adminYeniSeferGonder() {
+  const sf = document.getElementById('adm-sf-sofor').value, yuk = document.getElementById('adm-sf-yuk').value.trim(), bos = document.getElementById('adm-sf-bos').value.trim();
+  if (!sf || !yuk || !bos) { alert('Şoför, yükleme ve boşaltma yerini girin.'); return; }
+  const sfrNo = 'SFR-' + String(Date.now()).slice(-6);
+  adminKomutGonder({ tip: 'yeni_sefer', sefer_no: sfrNo, sofor_adi: sf, plaka: document.getElementById('adm-sf-plaka').value.trim(), romork_plaka: document.getElementById('adm-sf-romork').value.trim(), yukleme_yeri: yuk, bosaltma_yeri: bos, yuk_tipi: document.getElementById('adm-sf-tip').value.trim(), plan_tarih: document.getElementById('adm-sf-tar').value.trim() }, '✅ İş emri (' + sfrNo + ') atandı!');
+}
+function adminEvrakDurum(id, durum) { adminKomutGonder({ tip: 'evrak_durum', id: id, durum: durum }, '✅ Evrak: ' + durum); }
+function adminArizaKapat(id) { adminKomutGonder({ tip: 'ariza_kapat', id: id }, '✅ Arıza kapatıldı.'); }
+async function adminMesajGonder() {
+  const sf = document.getElementById('adm-msj-sofor').value, txt = document.getElementById('adm-msj-txt').value.trim();
+  if (!sf || !txt) return;
+  const sKey = sf.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const r = await origFetch(FB_URL + '/veri/' + sKey + '/mesajlar.json');
+  const liste = (await r.json()) || [];
+  const d = new Date(), tStr = String(d.getDate()).padStart(2,'0') + '.' + String(d.getMonth()+1).padStart(2,'0') + ' ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+  liste.push({ tarih: tStr, sofor_adi: sf, gonderen: 'OPERASYON', mesaj: txt, okundu: 0 });
+  await origFetch(FB_URL + '/veri/' + sKey + '/mesajlar.json', { method: 'PUT', body: JSON.stringify(liste) });
+  document.getElementById('adm-msj-txt').value = '';
+  alert('✅ Mesaj gönderildi!');
+}
+function adminCiz() {
+  const kutu = document.getElementById('adm-icerik'), d = window._ADM_DATA, sekme = window._ADM_SEKME, q = (window._ADM_ARA || '').toLowerCase();
+  if (!kutu) return;
+  if (sekme === 'ozet') {
+    const aktifSf = d.is_emirleri.filter(e => !/TAMAMLANDI|KAPATILDI|KAPANDI|İPTAL/i.test(String(e.durum || '')));
+    const bekEvrak = d.evraklar.filter(e => String(e.durum || '').toLowerCase() === 'bekliyor');
+    const acikArz = d.bildirimler.filter(b => !/ÇÖZÜLDÜ|COZULDU|KAPANDI/i.test(String(b.durum || '')));
+    kutu.innerHTML = `<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+      <div class="card" style="text-align:center; border-left:4px solid #0284C7; padding:10px;"><b style="font-size:20px; color:#0284C7">${d.araclar.length}</b><div style="font-size:12px">Araç & Römork</div></div>
+      <div class="card" style="text-align:center; border-left:4px solid #16A34A; padding:10px;"><b style="font-size:20px; color:#16A34A">${d.soforler.length}</b><div style="font-size:12px">Kayıtlı Şoför</div></div>
+      <div class="card" style="text-align:center; border-left:4px solid #7C3AED; padding:10px;"><b style="font-size:20px; color:#7C3AED">${aktifSf.length}</b><div style="font-size:12px">Aktif Sefer</div></div>
+      <div class="card" style="text-align:center; border-left:4px solid #D97706; padding:10px;"><b style="font-size:20px; color:#D97706">${bekEvrak.length}</b><div style="font-size:12px">Bekleyen Evrak</div></div></div>
+      <div class="card" style="border-left:4px solid #DC2626; margin-bottom:10px;"><b style="color:#991B1B">&#128680; Açık Arızalar (${acikArz.length})</b>${acikArz.length ? acikArz.slice(0,5).map(a=>`<div style="font-size:12px;margin-top:4px"><b>${a.plaka||'-'}:</b> ${a.baslik||''} - ${a.detay||''}</div>`).join('') : '<div style="font-size:12px;color:#64748B;margin-top:4px">Açık arıza yok.</div>'}</div>
+      <div class="card"><b>&#128667; Aktif Seferler</b>${aktifSf.length ? aktifSf.map(s=>`<div style="font-size:12px;margin-top:4px"><b>${s.plaka||'-'} (${s.sofor_adi||'-'}):</b> ${s.yukleme_yeri||'-'} ➔ ${s.bosaltma_yeri||'-'}</div>`).join('') : '<div style="font-size:12px;color:#64748B;margin-top:4px">Aktif sefer yok.</div>'}</div>`;
+  } else if (sekme === 'arac') {
+    const f = d.araclar.map((a, i) => Object.assign({}, a, { _idx: i })).filter(a => !q || JSON.stringify(a).toLowerCase().includes(q));
+    kutu.innerHTML = `<div style="display:flex; gap:6px; margin-bottom:8px;"><input value="${window._ADM_ARA}" oninput="window._ADM_ARA=this.value;adminCiz()" placeholder="Plaka, marka veya konum ara..." style="flex:1;padding:8px;border-radius:8px;border:1px solid #CBD5E1"><button type="button" onclick="adminAracModalAc(-1)" style="background:#16A34A;color:white;border:none;border-radius:8px;padding:0 12px;font-weight:700">+ Ekle</button></div>` +
+      f.map(a => {
+        const pUst = String(a.plaka||'').trim().toUpperCase(), blg = d.arac_belgeleri[pUst] || [], kls = 'ARAC_' + pUst.replace(/\s+/g,'');
+        const bHtml = blg.map(b => `<button type="button" onclick="dijitalBelgeAc('${b.id}','${String(b.ad).replace(/'/g,"")}')" style="background:#EFF6FF;color:#1D4ED8;border:1px solid #BFDBFE;border-radius:6px;padding:3px 7px;font-size:11px;font-weight:700;cursor:pointer">&#128065; ${b.ad}</button>`).join(' ');
+        return `<div class="card" style="margin-bottom:8px;padding:10px;border-top:3px solid #991B1B"><div style="display:flex;justify-content:space-between"><b style="color:#991B1B">${a.plaka||'-'} (${a.tip||'-'})</b><div style="display:flex;gap:4px"><button type="button" onclick="adminBelgeYukleModal('${kls}','${pUst}',[['SIGORTA','Sigorta'],['KASKO','Kasko'],['MUAYENE','Muayene'],['YESILKART','Yeşil Kart'],['YETKI','L2 Yetki'],['RUHSAT','Ruhsat']])" style="background:#0284C7;color:white;border:none;border-radius:6px;padding:3px 7px;font-size:11px">+ Belge</button><button type="button" onclick="adminAracModalAc(${a._idx})" style="background:#F59E0B;color:white;border:none;border-radius:6px;padding:3px 7px;font-size:11px">Düzenle</button></div></div><div style="font-size:12px;margin-top:3px">${a.marka||''} ${a.model||''} ${a.marka_model||''} • <b>KM:</b> ${a.guncel_km||0}</div><div style="font-size:11px;color:#0F766E;font-weight:700">&#128205; ${a.son_konum||'Bilinmiyor'}</div><div style="font-size:11px;color:#475569;margin-top:4px">Sigorta: ${admTarihBadge(a.sigorta_bitis)} | Kasko: ${admTarihBadge(a.kasko_bitis)} | Muayene: ${admTarihBadge(a.muayene_bitis)} | Yeşil Kart: ${admTarihBadge(a.yesilkart_bitis)} | L2: ${admTarihBadge(a.yetki_belge_bitis)}</div>${bHtml ? `<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px">${bHtml}</div>` : ''}</div>`;
+      }).join('');
+  } else if (sekme === 'sofor') {
+    const f = d.soforler.map((s, i) => Object.assign({}, s, { _idx: i })).filter(s => !q || JSON.stringify(s).toLowerCase().includes(q));
+    kutu.innerHTML = `<div style="display:flex; gap:6px; margin-bottom:8px;"><input value="${window._ADM_ARA}" oninput="window._ADM_ARA=this.value;adminCiz()" placeholder="Şoför, telefon veya plaka ara..." style="flex:1;padding:8px;border-radius:8px;border:1px solid #CBD5E1"><button type="button" onclick="adminSoforModalAc(-1)" style="background:#16A34A;color:white;border:none;border-radius:8px;padding:0 12px;font-weight:700">+ Ekle</button></div>` +
+      f.map(s => {
+        const adT = String(s.ad_soyad||'').trim(), blg = d.sofor_belgeleri[adT] || [], kls = 'SOFOR_' + adT.replace(/ç/gi,'C').replace(/ğ/gi,'G').replace(/ı/gi,'I').replace(/ö/gi,'O').replace(/ş/gi,'S').replace(/ü/gi,'U').toUpperCase().replace(/\s+/g,'_');
+        const bHtml = blg.map(b => `<button type="button" onclick="dijitalBelgeAc('${b.id}','${String(b.ad).replace(/'/g,"")}')" style="background:#EFF6FF;color:#1D4ED8;border:1px solid #BFDBFE;border-radius:6px;padding:3px 7px;font-size:11px;font-weight:700;cursor:pointer">&#128065; ${b.ad}</button>`).join(' ');
+        return `<div class="card" style="margin-bottom:8px;padding:10px;border-top:3px solid #16A34A"><div style="display:flex;justify-content:space-between"><b>${adT}</b><div style="display:flex;gap:4px"><button type="button" onclick="adminBelgeYukleModal('${kls}','${adT.replace(/'/g,"")}',[['EHLIYET','Ehliyet'],['SRC','SRC'],['PSIKO','Psikoteknik'],['TAKOGRAF','Takograf'],['KIMLIK','Kimlik'],['PASAPORT','Pasaport'],['VIZE','Vize']])" style="background:#0284C7;color:white;border:none;border-radius:6px;padding:3px 7px;font-size:11px">+ Belge</button><button type="button" onclick="adminSoforModalAc(${s._idx})" style="background:#F59E0B;color:white;border:none;border-radius:6px;padding:3px 7px;font-size:11px">Düzenle</button></div></div><div style="font-size:12px;margin-top:3px">Tel: ${s.telefon||'-'} | Çekici: <b>${s.atanan_plaka||'-'}</b> | Römork: <b>${s.atanan_romork||'-'}</b> | PIN: <b style="color:#991B1B">${s.mobil_pin||s.pin||'1234'}</b></div><div style="font-size:11px;color:#475569;margin-top:4px">Ehliyet: ${admTarihBadge(s.ehliyet_bitis)} | SRC: ${admTarihBadge(s.src_bitis)} | Psiko: ${admTarihBadge(s.psiko_bitis)} | Pasaport: ${admTarihBadge(s.pasaport_bitis)} | Vize: ${admTarihBadge(s.vize_bitis)}</div>${bHtml ? `<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px">${bHtml}</div>` : ''}</div>`;
+      }).join('');
+  }
+    else if (sekme === 'sefer') {
+    const sfOps = d.soforler.map(s => `<option value="${s.ad_soyad}">${s.ad_soyad} (${s.atanan_plaka||'-'})</option>`).join('');
+    kutu.innerHTML = `<div class="card" style="margin-bottom:10px;border-left:4px solid #0284C7"><b style="color:#0284C7">&#10133; Yeni İş Emri Ata</b><select id="adm-sf-sofor" style="width:100%;padding:8px;border-radius:8px;border:1px solid #CBD5E1;margin:5px 0">${sfOps}</select><div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:5px"><input id="adm-sf-plaka" placeholder="Çekici Plaka" style="padding:8px;border-radius:8px;border:1px solid #CBD5E1"><input id="adm-sf-romork" placeholder="Römork Plaka" style="padding:8px;border-radius:8px;border:1px solid #CBD5E1"></div><input id="adm-sf-yuk" placeholder="Yükleme Yeri" style="width:100%;padding:8px;border-radius:8px;border:1px solid #CBD5E1;margin-bottom:5px"><input id="adm-sf-bos" placeholder="Boşaltma Yeri" style="width:100%;padding:8px;border-radius:8px;border:1px solid #CBD5E1;margin-bottom:5px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:5px"><input id="adm-sf-tip" placeholder="Yük Tipi" style="padding:8px;border-radius:8px;border:1px solid #CBD5E1"><input id="adm-sf-tar" placeholder="Plan Tarihi" style="padding:8px;border-radius:8px;border:1px solid #CBD5E1"></div><button type="button" onclick="adminYeniSeferGonder()" class="btn-primary" style="background:#0284C7">İş Emrini Gönder</button></div>` +
+      d.is_emirleri.map(em => `<div class="card" style="margin-bottom:6px;padding:10px"><div style="display:flex;justify-content:space-between"><b style="color:#0284C7">${em.sefer_no||'Sefer'} • ${em.plaka||'-'}</b><span style="font-size:11px;font-weight:700">${em.durum||'-'}</span></div><div style="font-size:12px;font-weight:700">${em.sofor_adi||'-'} (${em.plan_tarih||'-'})</div><div style="font-size:12px;color:#475569">${em.yukleme_yeri||'-'} ➔ ${em.bosaltma_yeri||'-'}</div></div>`).join('');
+  } else if (sekme === 'evrak') {
+    kutu.innerHTML = d.evraklar.length ? d.evraklar.map(ev => `<div class="card" style="margin-bottom:8px;padding:10px"><div style="display:flex;justify-content:space-between"><b style="color:#991B1B">${ev.evrak_turu||'Evrak'}</b><span style="font-size:11px;font-weight:700">${ev.durum||'Bekliyor'}</span></div><div style="font-size:12px;font-weight:700">${ev.sofor_adi||'-'} (${ev.plaka||'-'}) • ${ev.gonderim_tarihi||''}</div><div style="font-size:12px;color:#475569">${ev.aciklama||'-'}</div><div style="display:flex;gap:6px;margin-top:6px"><button type="button" onclick="adminEvrakDurum(${ev.id},'ONAYLANDI')" style="flex:1;background:#16A34A;color:white;border:none;border-radius:6px;padding:5px;font-size:11px;font-weight:700">Onayla</button><button type="button" onclick="adminEvrakDurum(${ev.id},'REDDEDİLDİ')" style="flex:1;background:#DC2626;color:white;border:none;border-radius:6px;padding:5px;font-size:11px;font-weight:700">Reddet</button></div></div>`).join('') : '<div class="card">Kayıtlı mobil evrak yok.</div>';
+  } else if (sekme === 'ariza') {
+    kutu.innerHTML = `<b style="color:#991B1B">&#128680; Arıza Bildirimleri</b>` + (d.bildirimler.length ? d.bildirimler.map(b => `<div class="card" style="margin:6px 0;padding:10px"><div style="display:flex;justify-content:space-between"><b>${b.plaka||'-'} • ${b.baslik||''}</b><span style="font-size:11px">${b.durum||''}</span></div><div style="font-size:12px">${b.detay||''} (${b.sofor_adi||'-'})</div>${!/ÇÖZÜLDÜ|COZULDU/i.test(String(b.durum||'')) ? `<button type="button" onclick="adminArizaKapat(${b.id})" style="margin-top:5px;background:#16A34A;color:white;border:none;border-radius:6px;padding:4px 8px;font-size:11px">Çözüldü Kapat</button>` : ''}</div>`).join('') : '<div class="card" style="margin-top:6px">Arıza bildirimi yok.</div>') +
+      `<div style="margin-top:10px"><b>&#128295; Bakım Kayıtları</b></div>` + (d.bakimlar.length ? d.bakimlar.map(bk => `<div class="card" style="margin:6px 0;padding:10px;font-size:12px"><b>${bk.plaka||'-'}</b> • ${bk.islem_turu||''} (${bk.tarih||'-'}) | KM: ${bk.km||0}</div>`).join('') : '<div class="card" style="margin-top:6px">Bakım kaydı yok.</div>');
+  } else if (sekme === 'mesaj') {
+    const ops = d.soforler.map(s => `<option value="${s.ad_soyad}">${s.ad_soyad} (${s.atanan_plaka||'-'})</option>`).join('');
+    kutu.innerHTML = `<div class="card" style="margin-bottom:8px"><b>&#128228; Şoföre Mesaj Gönder</b><select id="adm-msj-sofor" style="width:100%;padding:8px;border-radius:8px;border:1px solid #CBD5E1;margin:5px 0">${ops}</select><textarea id="adm-msj-txt" rows="2" placeholder="Mesaj yazın..." style="width:100%;padding:8px;border-radius:8px;border:1px solid #CBD5E1;margin-bottom:5px"></textarea><button type="button" onclick="adminMesajGonder()" class="btn-primary" style="background:#991B1B">Gönder</button></div>` +
+      d.mesajlar.map(m => `<div class="card" style="margin-bottom:6px;padding:9px"><div style="display:flex;justify-content:space-between;font-size:12px"><b style="color:${String(m.gonderen).toUpperCase()==='OPERASYON'?'#1D4ED8':'#DC2626'}">${m.sofor_adi||'-'} (${m.gonderen||'-'})</b><span>${m.tarih||''}</span></div><div style="font-size:12px;margin-top:2px">${m.mesaj||''}</div></div>`).join('');
+  } else if (sekme === 'kurumsal') {
+    kutu.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#991B1B">&#128222; Operasyon Rehberi (${d.rehber.length})</b><button type="button" onclick="adminKomutGonder({tip:'kurumsal_ekle',alt_tip:'rehber',birim:prompt('Birim:')||'',ad_soyad:prompt('Ad Soyad:')||'',telefon:prompt('Telefon:')||''},'✅ Rehbere eklendi!')" style="background:#16A34A;color:white;border:none;border-radius:6px;padding:3px 8px;font-size:11px">+ Ekle</button></div>` +
+      (d.rehber.length ? d.rehber.map(r => `<div class="list-card" style="margin:5px 0"><div><b>${r.birim ? r.birim+' - ':''}${r.ad_soyad||''}</b><br><small>${r.telefon||''}</small></div><a href="tel:${r.telefon||''}" class="icon-action">&#128222;</a></div>`).join('') : '<div class="card" style="margin-top:5px">Rehber boş.</div>') +
+      `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px"><b style="color:#991B1B">&#127970; Müşteriler (${d.musteriler.length})</b><button type="button" onclick="adminKomutGonder({tip:'kurumsal_ekle',alt_tip:'musteri',firma_adi:prompt('Firma Adı:')||'',sehir_ulke:prompt('Şehir/Ülke:')||'',adres:prompt('Adres:')||'',konum:''},'✅ Müşteri eklendi!')" style="background:#16A34A;color:white;border:none;border-radius:6px;padding:3px 8px;font-size:11px">+ Ekle</button></div>` +
+      (d.musteriler.length ? d.musteriler.map(m => `<div class="card" style="margin:5px 0;padding:9px;font-size:12px"><b>${m.firma_adi||'-'}</b> (${m.sehir_ulke||'-'})<br><small>${m.adres||'-'}</small></div>`).join('') : '<div class="card" style="margin-top:5px">Müşteri yok.</div>') +
+      `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px"><b style="color:#991B1B">&#128226; Duyurular (${d.duyurular.length})</b><button type="button" onclick="adminKomutGonder({tip:'kurumsal_ekle',alt_tip:'duyuru',baslik:prompt('Başlık:')||'',icerik:prompt('İçerik:')||'',link:''},'✅ Duyuru eklendi!')" style="background:#16A34A;color:white;border:none;border-radius:6px;padding:3px 8px;font-size:11px">+ Ekle</button></div>` +
+      (d.duyurular.length ? d.duyurular.map(du => `<div class="card" style="margin:5px 0;padding:9px;font-size:12px"><b>${du.baslik||'-'}</b> (${du.tarih||''})<br><small>${du.icerik||''}</small></div>`).join('') : '<div class="card" style="margin-top:5px">Duyuru yok.</div>') +
+      `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px"><b style="color:#991B1B">&#9981; Yakıt İstasyonları (${d.yakit.length})</b><button type="button" onclick="adminKomutGonder({tip:'kurumsal_ekle',alt_tip:'yakit',ad:prompt('İstasyon Adı:')||'',ulke_sehir:prompt('Ülke/Şehir:')||'',koordinat:prompt('Koordinat:')||'',notlar:''},'✅ İstasyon eklendi!')" style="background:#16A34A;color:white;border:none;border-radius:6px;padding:3px 8px;font-size:11px">+ Ekle</button></div>` +
+      (d.yakit.length ? d.yakit.map(y => `<div class="card" style="margin:5px 0;padding:9px;font-size:12px"><b>${y.ad||'-'}</b> (${y.ulke_sehir||'-'}) • <small>${y.koordinat||''}</small></div>`).join('') : '<div class="card" style="margin-top:5px">İstasyon yok.</div>');
+  }
+}</script>
+</body>
